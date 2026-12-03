@@ -1,0 +1,168 @@
+#import "AASettingsViewController.h"
+#import "AALocalization.h"
+#import "AASettings.h"
+#import "AASettingsDomainPickerViewController.h"
+
+typedef NS_ENUM(NSInteger, AASettingsSection) {
+  AASettingsSectionRedirection = 0,
+  AASettingsSectionGeneral = 1,
+  AASettingsSectionAbout = 2
+};
+
+@interface AASettingsViewController ()
+
+@end
+
+@implementation AASettingsViewController
+
+//
+// lifecycle
+//
+- (instancetype)init {
+  return [super initWithStyle:UITableViewStyleInsetGrouped];
+}
+
+- (void)viewDidLoad {
+  [super viewDidLoad];
+
+  self.title = @"AltAmino XPerience";
+  self.tableView.rowHeight = UITableViewAutomaticDimension;
+  self.tableView.estimatedRowHeight = 44.0;
+  self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+}
+
+#pragma mark - table view data source
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
+  return 3;
+}
+
+- (NSInteger)tableView:(UITableView *)tableView
+    numberOfRowsInSection:(NSInteger)section {
+  switch (section) {
+  case AASettingsSectionRedirection:
+    return 1;
+  case AASettingsSectionGeneral:
+    return 1;
+  default:
+    return 1;
+  }
+}
+
+- (NSString *)tableView:(UITableView *)tableView
+    titleForHeaderInSection:(NSInteger)section {
+  switch (section) {
+  case AASettingsSectionRedirection:
+    return AALocalizedString(@"section.redirection");
+  case AASettingsSectionGeneral:
+    return AALocalizedString(@"section.general");
+  default:
+    return AALocalizedString(@"section.about");
+  }
+}
+
+- (NSString *)tableView:(UITableView *)tableView
+    titleForFooterInSection:(NSInteger)section {
+  if (section == AASettingsSectionRedirection) {
+    return AALocalizedString(@"footer.redirection");
+  }
+  return nil;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView
+         cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+  if (indexPath.section == AASettingsSectionRedirection) {
+    if (indexPath.row == 0) {
+      AASettingsTargetPreset preset = [AASettings shared].targetPreset;
+      UITableViewCell *cell =
+          [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1
+                                 reuseIdentifier:nil];
+      cell.textLabel.text = AALocalizedString(@"row.replacementDomain");
+      cell.detailTextLabel.text = [AASettings shared].effectiveTargetDomain;
+      cell.detailTextLabel.adjustsFontSizeToFitWidth = YES;
+      cell.detailTextLabel.minimumScaleFactor = 0.8;
+      cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+      cell.accessibilityValue = [AASettings titleForPreset:preset];
+
+      return cell;
+    }
+  }
+
+  if (indexPath.section == AASettingsSectionGeneral) {
+    UITableViewCell *cell =
+        [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault
+                               reuseIdentifier:nil];
+    cell.textLabel.text = AALocalizedString(@"row.resetSettings");
+    cell.textLabel.textAlignment = NSTextAlignmentCenter;
+    cell.textLabel.textColor = [UIColor systemRedColor];
+
+    return cell;
+  }
+
+  UITableViewCell *cell =
+      [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1
+                             reuseIdentifier:nil];
+  cell.textLabel.text = AALocalizedString(@"row.version");
+  cell.detailTextLabel.text = AASettingsVersion;
+  cell.selectionStyle = UITableViewCellSelectionStyleNone;
+
+  return cell;
+}
+
+#pragma mark - table view delegate
+
+- (void)tableView:(UITableView *)tableView
+    didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+  [tableView deselectRowAtIndexPath:indexPath animated:YES];
+
+  if (indexPath.section == AASettingsSectionRedirection) {
+    if (indexPath.row == 0) {
+      [self openDomainPicker];
+    }
+    return;
+  }
+
+  if (indexPath.section == AASettingsSectionGeneral) {
+    [self confirmReset];
+  }
+}
+
+#pragma mark - actions
+
+- (void)openDomainPicker {
+  AASettingsDomainPickerViewController *picker =
+      [[AASettingsDomainPickerViewController alloc] init];
+
+  if (self.navigationController) {
+    [self.navigationController pushViewController:picker animated:YES];
+  } else {
+    UINavigationController *navigation =
+        [[UINavigationController alloc] initWithRootViewController:picker];
+    navigation.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    [self presentViewController:navigation animated:YES completion:nil];
+  }
+}
+
+- (void)confirmReset {
+  UIAlertController *alert = [UIAlertController
+      alertControllerWithTitle:AALocalizedString(@"alert.reset.title")
+                       message:AALocalizedString(@"alert.reset.message")
+                preferredStyle:UIAlertControllerStyleAlert];
+
+  __weak AASettingsViewController *weakSelf = self;
+  [alert addAction:[UIAlertAction
+                       actionWithTitle:AALocalizedString(@"button.cancel")
+                                 style:UIAlertActionStyleCancel
+                               handler:nil]];
+  [alert addAction:[UIAlertAction
+                       actionWithTitle:AALocalizedString(@"button.reset")
+                                 style:UIAlertActionStyleDestructive
+                               handler:^(UIAlertAction *action) {
+                                 [[AASettings shared] resetToDefaults];
+                                 [weakSelf.tableView reloadData];
+                               }]];
+
+  [self presentViewController:alert animated:YES completion:nil];
+}
+
+@end
