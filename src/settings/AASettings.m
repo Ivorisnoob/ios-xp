@@ -206,6 +206,20 @@ static NSString *const AASettingsLegacyTargetDomainKey = @"aa_xp_target_domain";
   return [AASettings baseDomainForPreset:preset] ?: @"";
 }
 
+- (NSString *)effectiveBaseDomain {
+  AASettingsTargetPreset preset = self.targetPreset;
+
+  if (preset == AASettingsTargetPresetCustom) {
+    NSString *custom = self.customTargetDomain;
+    if (custom.length > 0) {
+      return custom;
+    }
+    preset = AASettingsTargetPresetStable;
+  }
+
+  return [AASettings baseDomainForPreset:preset] ?: @"";
+}
+
 - (void)resetToDefaults {
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
   [defaults removeObjectForKey:AASettingsTargetPresetKey];
