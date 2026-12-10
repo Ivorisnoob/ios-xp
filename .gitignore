@@ -3,3 +3,6 @@ packages/
 .DS_Store
 bump_version.sh
 .experiments
+livekit/build/
+livekit/.build/
+livekit/.swiftpm/
