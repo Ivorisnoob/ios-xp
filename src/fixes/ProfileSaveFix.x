@@ -8,9 +8,9 @@
 // 1. POST .../avatar-frame/apply with {"frameId": ""} when no frame is set.
 //    The server only treats null as "no frame"; "" fails its ownership check
 //    with HTTP 400.
-// 2. POST .../user-profile/{uid} with "customTitles": null. The server expects
-//    a list there and rejects null; leaving the key out keeps the titles as
-//    they are.
+// 2. POST .../user-profile/{uid} with "extensions": {"customTitles": null}.
+//    The server expects a list there and rejects null; leaving the key out
+//    keeps the titles as they are.
 //
 // Both go through -[NDCRequestBuilder POST:body:], which forwards to
 // POST:query:body: before the body is serialised and signed, so fixing the
@@ -37,6 +37,12 @@ static id AAFixedProfileBody(id path, id body) {
     }
     if (profile && fixed[@"customTitles"] == [NSNull null]) {
         [fixed removeObjectForKey:@"customTitles"];
+    }
+    id extensions = fixed[@"extensions"];
+    if (profile && [extensions isKindOfClass:[NSDictionary class]] && extensions[@"customTitles"] == [NSNull null]) {
+        NSMutableDictionary *ext = [extensions mutableCopy];
+        [ext removeObjectForKey:@"customTitles"];
+        fixed[@"extensions"] = ext;
     }
     return fixed;
 }
