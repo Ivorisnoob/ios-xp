@@ -8,17 +8,12 @@ Written on ObjC so it's thin and works everywhere.
 
 ## Voice chats (LiveKit)
 
-AltAmino's Android app runs voice chats on LiveKit (`wss://rtc.kioraa.xyz`) instead of Agora: it sends
-`X-Kioraa-RTC: livekit/1` on the websocket and the server answers with LiveKit tokens. iOS used to get Agora
-tokens for a room no Android user is in, so voice chats showed spinners and nobody could hear anybody.
+We moved to LiveKit for Agora, so to make it work on iOS you need to compile some frameworks and inject them into application as well as our dylib. You need to have Xcode 16.3+ and Swift tools 6.1+
 
-`src/features/LiveKitVoice.x` asks for LiveKit tokens and runs the call through a small LiveKit bridge,
-feeding the app's existing Agora delegate (joins, leaves, mutes, speaking indicators). It needs three
-frameworks next to `aa-xp.dylib` in `Payload/<App>.app/Frameworks/`:
+To compile them you can run script:
 
 ```sh
-./scripts/build-livekit.sh   # Xcode 16.3+ (LiveKit 2.19.0 pinned for Swift tools 6.1), builds into packages/livekit/
-# AALiveKit.framework, LiveKitWebRTC.framework, RustLiveKitFFI.framework (~25 MB)
+./scripts/build-livekit.sh 
 ```
 
-Without them the tweak leaves voice chats on Agora.
+In `packages/livekit` folder there will be `AALiveKit.framework`, `LiveKitWebRTC.framework`, `RustLiveKitFFI.framework`. You need them to join voice chats and talk with Android guys out there.
