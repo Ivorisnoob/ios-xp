@@ -1,39 +1,28 @@
 #import "AASettings.h"
 #import "AALocalization.h"
 
-//
-// keys and constants
-//
 NSString *const AASettingsTargetPresetKey = @"aa_xp_target_preset";
 NSString *const AASettingsCustomTargetDomainKey = @"aa_xp_custom_domain";
+NSString *const AASettingsLiveKitPresetKey = @"aa_xp_livekit_preset";
 
 NSString *const AASettingsOriginalDomain = @"aminoapps.com";
-
 NSString *const AASettingsVersion = @"1.0.0";
 
-//
-// key of the previous builds, where the domain was stored as a single value
-//
+// Keys from legacy builds: domain as a single value, LiveKit as a free-form URL.
 static NSString *const AASettingsLegacyTargetDomainKey = @"aa_xp_target_domain";
+static NSString *const AASettingsLegacyLiveKitURLKey = @"aa_xp_livekit_url";
 
-//
-// private state
-//
 @interface AASettings ()
 
 @property(nonatomic, assign) AASettingsTargetPreset presetValue;
 @property(nonatomic, copy) NSString *customDomainValue;
+@property(nonatomic, assign) AASettingsLiveKitPreset liveKitPresetValue;
+
+- (AASettingsTargetPreset)effectivePreset;
 
 @end
 
-//
-// implementation
-//
 @implementation AASettings
-
-//
-// shared instance
-//
 + (AASettings *)shared {
   static AASettings *shared = nil;
   static dispatch_once_t onceToken;
@@ -62,9 +51,6 @@ static NSString *const AASettingsLegacyTargetDomainKey = @"aa_xp_target_domain";
 
 #pragma mark - presets
 
-//
-// preset titles and hosts
-//
 + (NSString *)titleForPreset:(AASettingsTargetPreset)preset {
   switch (preset) {
   case AASettingsTargetPresetStable:
@@ -104,13 +90,33 @@ static NSString *const AASettingsLegacyTargetDomainKey = @"aa_xp_target_domain";
   }
 }
 
++ (NSString *)hostForLiveKitPreset:(AASettingsLiveKitPreset)preset {
+  switch (preset) {
+  case AASettingsLiveKitPresetAltamino:
+    return @"rtc.altamino.top";
+  default:
+    return @"rtc.kioraa.xyz";
+  }
+}
+
++ (NSString *)urlForLiveKitPreset:(AASettingsLiveKitPreset)preset {
+  return [@"wss://" stringByAppendingString:[AASettings hostForLiveKitPreset:preset]];
+}
+
 #pragma mark - reading and writing settings
 
-//
-// storage
-//
 - (void)migrateLegacyValues {
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+
+  NSString *legacyLiveKitURL = [defaults stringForKey:AASettingsLegacyLiveKitURLKey];
+  if (legacyLiveKitURL) {
+    if ([legacyLiveKitURL containsString:@"altamino"]) {
+      [defaults setInteger:AASettingsLiveKitPresetAltamino
+                    forKey:AASettingsLiveKitPresetKey];
+    }
+    [defaults removeObjectForKey:AASettingsLegacyLiveKitURLKey];
+  }
+
   NSString *legacy = [defaults stringForKey:AASettingsLegacyTargetDomainKey];
   if (!legacy) {
     return;
@@ -142,10 +148,16 @@ static NSString *const AASettingsLegacyTargetDomainKey = @"aa_xp_target_domain";
   NSString *custom = [self
       normalizedDomain:[defaults stringForKey:AASettingsCustomTargetDomainKey]
               fallback:nil];
+  NSInteger liveKitPreset = [defaults integerForKey:AASettingsLiveKitPresetKey];
+  if (liveKitPreset < AASettingsLiveKitPresetKioraa ||
+      liveKitPreset > AASettingsLiveKitPresetAltamino) {
+    liveKitPreset = AASettingsLiveKitPresetKioraa;
+  }
 
   @synchronized(self) {
     self.presetValue = (AASettingsTargetPreset)preset;
     self.customDomainValue = custom;
+    self.liveKitPresetValue = (AASettingsLiveKitPreset)liveKitPreset;
   }
 }
 
@@ -187,37 +199,50 @@ static NSString *const AASettingsLegacyTargetDomainKey = @"aa_xp_target_domain";
   [self reload];
 }
 
-- (NSString *)effectiveTargetDomain {
+- (AASettingsTargetPreset)effectivePreset {
   AASettingsTargetPreset preset = self.targetPreset;
+  if (preset == AASettingsTargetPresetCustom &&
+      self.customTargetDomain.length == 0) {
+    return AASettingsTargetPresetStable;
+  }
+  return preset;
+}
 
+- (NSString *)effectiveTargetDomain {
+  AASettingsTargetPreset preset = self.effectivePreset;
   if (preset == AASettingsTargetPresetCustom) {
-    NSString *custom = self.customTargetDomain;
-    if (custom.length > 0) {
-      return custom;
-    }
-    preset = AASettingsTargetPresetStable;
+    return self.customTargetDomain;
   }
-
-  NSString *service = [AASettings serviceHostForPreset:preset];
-  if (service.length > 0) {
-    return service;
-  }
-
-  return [AASettings baseDomainForPreset:preset] ?: @"";
+  return [AASettings serviceHostForPreset:preset] ?:
+         [AASettings baseDomainForPreset:preset] ?: @"";
 }
 
 - (NSString *)effectiveBaseDomain {
-  AASettingsTargetPreset preset = self.targetPreset;
-
+  AASettingsTargetPreset preset = self.effectivePreset;
   if (preset == AASettingsTargetPresetCustom) {
-    NSString *custom = self.customTargetDomain;
-    if (custom.length > 0) {
-      return custom;
-    }
-    preset = AASettingsTargetPresetStable;
+    return self.customTargetDomain;
   }
-
   return [AASettings baseDomainForPreset:preset] ?: @"";
+}
+
+- (AASettingsLiveKitPreset)liveKitPreset {
+  @synchronized(self) {
+    return self.liveKitPresetValue;
+  }
+}
+
+- (void)setLiveKitPreset:(AASettingsLiveKitPreset)preset {
+  if (preset != AASettingsLiveKitPresetKioraa &&
+      preset != AASettingsLiveKitPresetAltamino) {
+    preset = AASettingsLiveKitPresetKioraa;
+  }
+  [[NSUserDefaults standardUserDefaults] setInteger:preset
+                                             forKey:AASettingsLiveKitPresetKey];
+  [self reload];
+}
+
+- (NSString *)liveKitURL {
+  return [AASettings urlForLiveKitPreset:self.liveKitPreset];
 }
 
 - (void)resetToDefaults {
@@ -225,14 +250,13 @@ static NSString *const AASettingsLegacyTargetDomainKey = @"aa_xp_target_domain";
   [defaults removeObjectForKey:AASettingsTargetPresetKey];
   [defaults removeObjectForKey:AASettingsCustomTargetDomainKey];
   [defaults removeObjectForKey:AASettingsLegacyTargetDomainKey];
+  [defaults removeObjectForKey:AASettingsLiveKitPresetKey];
+  [defaults removeObjectForKey:AASettingsLegacyLiveKitURLKey];
   [self reload];
 }
 
 #pragma mark - helpers
 
-//
-// domain normalization
-//
 - (NSString *)normalizedDomain:(NSString *)domain
                       fallback:(NSString *)fallback {
   if (!domain) {
@@ -264,9 +288,6 @@ static NSString *const AASettingsLegacyTargetDomainKey = @"aa_xp_target_domain";
 
 #pragma mark - redirection
 
-//
-// url rewriting
-//
 - (NSString *)redirectedURLString:(NSString *)string {
   if (!string) {
     return string;
@@ -298,8 +319,7 @@ static NSString *const AASettingsLegacyTargetDomainKey = @"aa_xp_target_domain";
 
   NSMutableString *result = [string mutableCopy];
 
-  // The main service host is replaced as a whole: service.aminoapps.com ->
-  // <service of the preset>.
+  // service.aminoapps.com -> preset service host
   if (serviceHost.length > 0) {
     NSString *originalService = [@"service." stringByAppendingString:original];
     [result replaceOccurrencesOfString:originalService
@@ -308,8 +328,7 @@ static NSString *const AASettingsLegacyTargetDomainKey = @"aa_xp_target_domain";
                                  range:NSMakeRange(0, result.length)];
   }
 
-  // The other hosts of the app (api, pm1, af1 and so on) are replaced with the
-  // base domain.
+  // other app hosts (api, pm1, af1, ...) -> base domain
   [result replaceOccurrencesOfString:original
                           withString:baseDomain
                              options:NSCaseInsensitiveSearch

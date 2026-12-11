@@ -9,8 +9,15 @@ typedef NS_ENUM(NSInteger, AASettingsTargetPreset) {
   AASettingsTargetPresetCustom = 3
 };
 
+// Fixed LiveKit (voice/RTC) servers; no custom values.
+typedef NS_ENUM(NSInteger, AASettingsLiveKitPreset) {
+  AASettingsLiveKitPresetKioraa = 0,
+  AASettingsLiveKitPresetAltamino = 1
+};
+
 extern NSString *const AASettingsTargetPresetKey;
 extern NSString *const AASettingsCustomTargetDomainKey;
+extern NSString *const AASettingsLiveKitPresetKey;
 
 extern NSString *const AASettingsOriginalDomain;
 
@@ -30,9 +37,15 @@ extern NSString *const AASettingsVersion;
 
 - (NSString *)effectiveTargetDomain;
 
-// Base domain the app is redirected to (altamino.top, mirror.altamino.top or
-// the custom domain), without the service. prefix.
+// Base domain, without the service. prefix.
 - (NSString *)effectiveBaseDomain;
+
+- (AASettingsLiveKitPreset)liveKitPreset;
+- (void)setLiveKitPreset:(AASettingsLiveKitPreset)preset;
+- (NSString *)liveKitURL;
+
++ (NSString *)hostForLiveKitPreset:(AASettingsLiveKitPreset)preset;
++ (NSString *)urlForLiveKitPreset:(AASettingsLiveKitPreset)preset;
 
 + (NSString *)titleForPreset:(AASettingsTargetPreset)preset;
 

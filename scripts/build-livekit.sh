@@ -5,8 +5,10 @@
 # Without them, aa-xp leaves voice chats on Agora.
 set -eu
 cd "$(dirname "$0")/../livekit"
+# IPHONEOS_DEPLOYMENT_TARGET pins every built target to iOS 13 regardless of the host SDK/Xcode.
+# Binary deps (LiveKitWebRTC, RustLiveKitFFI) also ship with minos 13.0.
 xcodebuild -scheme AALiveKit -destination 'generic/platform=iOS' -configuration Release \
-  -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+  -derivedDataPath build CODE_SIGNING_ALLOWED=NO IPHONEOS_DEPLOYMENT_TARGET=13.0 build
 PRODUCTS=build/Build/Products/Release-iphoneos
 OUT=../packages/livekit
 rm -rf "$OUT"; mkdir -p "$OUT"

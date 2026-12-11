@@ -6,3 +6,4 @@ bump_version.sh
 livekit/build/
 livekit/.build/
 livekit/.swiftpm/
+Payload.ipa

@@ -5,8 +5,9 @@
 
 typedef NS_ENUM(NSInteger, AASettingsSection) {
   AASettingsSectionRedirection = 0,
-  AASettingsSectionGeneral = 1,
-  AASettingsSectionAbout = 2
+  AASettingsSectionVoice = 1,
+  AASettingsSectionGeneral = 2,
+  AASettingsSectionAbout = 3
 };
 
 @interface AASettingsViewController ()
@@ -15,9 +16,6 @@ typedef NS_ENUM(NSInteger, AASettingsSection) {
 
 @implementation AASettingsViewController
 
-//
-// lifecycle
-//
 - (instancetype)init {
   return [super initWithStyle:UITableViewStyleInsetGrouped];
 }
@@ -34,7 +32,7 @@ typedef NS_ENUM(NSInteger, AASettingsSection) {
 #pragma mark - table view data source
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-  return 3;
+  return 4;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView
@@ -54,6 +52,8 @@ typedef NS_ENUM(NSInteger, AASettingsSection) {
   switch (section) {
   case AASettingsSectionRedirection:
     return AALocalizedString(@"section.redirection");
+  case AASettingsSectionVoice:
+    return AALocalizedString(@"section.voice");
   case AASettingsSectionGeneral:
     return AALocalizedString(@"section.general");
   default:
@@ -86,6 +86,20 @@ typedef NS_ENUM(NSInteger, AASettingsSection) {
 
       return cell;
     }
+  }
+
+  if (indexPath.section == AASettingsSectionVoice) {
+    AASettingsLiveKitPreset preset = [AASettings shared].liveKitPreset;
+    UITableViewCell *cell =
+        [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1
+                               reuseIdentifier:nil];
+    cell.textLabel.text = AALocalizedString(@"row.liveKitDomain");
+    cell.detailTextLabel.text = [AASettings hostForLiveKitPreset:preset];
+    cell.detailTextLabel.adjustsFontSizeToFitWidth = YES;
+    cell.detailTextLabel.minimumScaleFactor = 0.8;
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+
+    return cell;
   }
 
   if (indexPath.section == AASettingsSectionGeneral) {
@@ -122,6 +136,11 @@ typedef NS_ENUM(NSInteger, AASettingsSection) {
     return;
   }
 
+  if (indexPath.section == AASettingsSectionVoice) {
+    [self openLiveKitPicker];
+    return;
+  }
+
   if (indexPath.section == AASettingsSectionGeneral) {
     [self confirmReset];
   }
@@ -141,6 +160,43 @@ typedef NS_ENUM(NSInteger, AASettingsSection) {
     navigation.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     [self presentViewController:navigation animated:YES completion:nil];
   }
+}
+
+- (void)openLiveKitPicker {
+  UIAlertController *alert = [UIAlertController
+      alertControllerWithTitle:AALocalizedString(@"row.liveKitDomain")
+                       message:nil
+                preferredStyle:UIAlertControllerStyleActionSheet];
+
+  AASettingsLiveKitPreset current = [AASettings shared].liveKitPreset;
+  for (NSNumber *presetNumber in @[
+           @(AASettingsLiveKitPresetKioraa),
+           @(AASettingsLiveKitPresetAltamino),
+         ]) {
+    AASettingsLiveKitPreset preset = presetNumber.integerValue;
+    NSString *host = [AASettings hostForLiveKitPreset:preset];
+    NSString *title = preset == current ? [@"✓ " stringByAppendingString:host] : host;
+    __weak AASettingsViewController *weakSelf = self;
+    [alert addAction:[UIAlertAction
+                         actionWithTitle:title
+                                   style:UIAlertActionStyleDefault
+                                 handler:^(UIAlertAction *action) {
+                                   [[AASettings shared] setLiveKitPreset:preset];
+                                   [weakSelf.tableView reloadData];
+                                 }]];
+  }
+  [alert addAction:[UIAlertAction actionWithTitle:AALocalizedString(@"button.cancel")
+                                            style:UIAlertActionStyleCancel
+                                          handler:nil]];
+
+  // Action sheets need a popover anchor on iPad.
+  NSIndexPath *voiceIndexPath = [NSIndexPath indexPathForRow:0
+                                                   inSection:AASettingsSectionVoice];
+  alert.popoverPresentationController.sourceView = self.tableView;
+  alert.popoverPresentationController.sourceRect =
+      [self.tableView rectForRowAtIndexPath:voiceIndexPath];
+
+  [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)confirmReset {

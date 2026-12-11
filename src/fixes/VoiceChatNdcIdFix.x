@@ -2,8 +2,6 @@
 #import <objc/runtime.h>
 
 //
-// voice chats load forever
-//
 // The app files live-channel events under "rtcchat,<ndcId>,<threadId>". The
 // AltAmino websocket sends some of them (t=102 user list, t=111 channel status,
 // t=106/107 user joined/left) with a threadId but no ndcId, so the app can't

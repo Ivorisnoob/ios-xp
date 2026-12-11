@@ -2,8 +2,6 @@
 #import <objc/runtime.h>
 
 //
-// slow message sending
-//
 // Before signed actions (sending a chat message included) the app asks App
 // Attest for a key and then POSTs it to service.aminoapps.com/.../security/public_key.
 // On a sideloaded, re-signed app App Attest can never succeed, so every send

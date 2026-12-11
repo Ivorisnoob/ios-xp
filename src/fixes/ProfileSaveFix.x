@@ -1,8 +1,6 @@
 #import <Foundation/Foundation.h>
 
 //
-// community profile can't be saved (name, bio, ... changes fail)
-//
 // Saving a community profile sends two requests and stops at the first error:
 //
 // 1. POST .../avatar-frame/apply with {"frameId": ""} when no frame is set.

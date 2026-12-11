@@ -4,25 +4,10 @@
 #import <dlfcn.h>
 #import <zlib.h>
 
-//
-// voice chats with Android users (LiveKit)
-//
-// AltAmino's Android app doesn't use Agora for voice chats. It sends
-// "X-Kioraa-RTC: livekit/1" when opening the websocket, gets LiveKit tokens in
-// the t=201 channelKey and joins wss://rtc.kioraa.xyz through a LiveKit-backed
-// stand-in for Agora's RtcEngine. Without the header the server hands out Agora
-// tokens for a room no Android user is in: everyone shows a spinner and nobody
-// hears anybody.
-//
-// Do the same here: ask for LiveKit tokens, and when the app joins Agora with
-// one, connect with LiveKit instead (AALiveKit.framework, see livekit/) and
-// report back through the app's Agora delegate, so the existing UI keeps working.
-//
-// Only active when AALiveKit.framework, LiveKitWebRTC.framework and
-// RustLiveKitFFI.framework are bundled in the app's Frameworks folder
-// (scripts/build-livekit.sh). Otherwise voice chats stay on Agora.
-//
-static NSString *const AALiveKitDefaultURL = @"wss://rtc.kioraa.xyz";
+#import "AASettings.h"
+
+// LiveKit voice chats. Inactive unless all three LiveKit frameworks are
+// bundled in Frameworks/ (scripts/build-livekit.sh); otherwise Agora is used.
 
 typedef void (^AAJoinSuccessBlock)(NSString *channel, NSUInteger uid, NSInteger elapsed);
 
@@ -36,6 +21,23 @@ static AAJoinSuccessBlock AAJoinBlock;
 static BOOL AAMicMuted, AAMicDisabled, AAAudience;
 static NSInteger AAVolumeIntervalMs = 1000;
 static dispatch_source_t AAVolumeTimer;
+
+// Shortcuts for the typed objc_msgSend calls below.
+static id AAGet(id target, SEL sel) {
+    return ((id (*)(id, SEL))objc_msgSend)(target, sel);
+}
+static void AACall0(id target, SEL sel) {
+    ((void (*)(id, SEL))objc_msgSend)(target, sel);
+}
+static void AACall1(id target, SEL sel, id arg) {
+    ((void (*)(id, SEL, id))objc_msgSend)(target, sel, arg);
+}
+static void AACall2(id target, SEL sel, id arg1, id arg2) {
+    ((void (*)(id, SEL, id, id))objc_msgSend)(target, sel, arg1, arg2);
+}
+static void AACallBool(id target, SEL sel, BOOL arg) {
+    ((void (*)(id, SEL, BOOL))objc_msgSend)(target, sel, arg);
+}
 
 static NSString *AABridgePath(void) {
     return [NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:@"AALiveKit.framework/AALiveKit"];
@@ -57,14 +59,14 @@ static NSUInteger AAUidForIdentity(NSString *identity) {
 
 static id AAEngineDelegate(void) {
     id engine = AACallEngine;
-    return [engine respondsToSelector:@selector(delegate)] ? ((id (*)(id, SEL))objc_msgSend)(engine, @selector(delegate)) : nil;
+    return [engine respondsToSelector:@selector(delegate)] ? AAGet(engine, @selector(delegate)) : nil;
 }
 
 static void AAApplyMicrophone(void) {
     if (!AABridge) return;
-    // the bridge also checks the token's canPublish (listeners can't publish)
+    // listeners can't publish; the bridge checks canPublish too
     BOOL enabled = !AAMicMuted && !AAMicDisabled && !AAAudience;
-    ((void (*)(id, SEL, BOOL))objc_msgSend)(AABridge, sel_registerName("setMicrophoneEnabled:"), enabled);
+    AACallBool(AABridge, sel_registerName("setMicrophoneEnabled:"), enabled);
 }
 
 // rtcEngine:reportAudioVolumeIndicationOfSpeakers:totalVolume: drives the "speaking" rings
@@ -73,7 +75,7 @@ static void AAReportSpeakers(void) {
     SEL report = sel_registerName("rtcEngine:reportAudioVolumeIndicationOfSpeakers:totalVolume:");
     if (!AACallActive || !engine || !AABridge || ![delegate respondsToSelector:report]) return;
 
-    NSDictionary *levels = ((id (*)(id, SEL))objc_msgSend)(AABridge, sel_registerName("speakerLevels"));
+    NSDictionary *levels = AAGet(AABridge, sel_registerName("speakerLevels"));
     Class infoClass = objc_getClass("AgoraRtcAudioVolumeInfo");
     NSMutableArray *speakers = [NSMutableArray array];
     NSUInteger total = 0;
@@ -158,12 +160,12 @@ static id AALoadBridge(void) {
         return nil;
     }
     Class bridgeClass = objc_getClass("AALiveKitBridge");
-    id bridge = [bridgeClass respondsToSelector:@selector(shared)] ? ((id (*)(id, SEL))objc_msgSend)(bridgeClass, @selector(shared)) : nil;
+    id bridge = [bridgeClass respondsToSelector:@selector(shared)] ? AAGet(bridgeClass, @selector(shared)) : nil;
     if (!bridge) return nil;
-    ((void (*)(id, SEL, id))objc_msgSend)(bridge, sel_registerName("setOnLog:"), ^(NSString *line) {
+    AACall1(bridge, sel_registerName("setOnLog:"), ^(NSString *line) {
         NSLog(@"[aa-xp] %@", line);
     });
-    ((void (*)(id, SEL, id))objc_msgSend)(bridge, sel_registerName("setOnEvent:"), ^(NSString *name, NSDictionary *info) {
+    AACall1(bridge, sel_registerName("setOnEvent:"), ^(NSString *name, NSDictionary *info) {
         AAHandleBridgeEvent(name, info);
     });
     AABridge = bridge;
@@ -181,7 +183,7 @@ static BOOL AAJoinWithLiveKit(id engine, NSString *token, NSString *channel, NSU
     AACallChannel = [channel copy];
     AACallUid = uid;
     AAJoinBlock = [joinSuccessBlock copy];
-    ((void (*)(id, SEL, id, id))objc_msgSend)(bridge, sel_registerName("connectWithUrl:token:"), AALiveKitDefaultURL, token);
+    AACall2(bridge, sel_registerName("connectWithUrl:token:"), [[AASettings shared] liveKitURL], token);
     return YES;
 }
 
@@ -206,7 +208,7 @@ static BOOL AAJoinWithLiveKit(id engine, NSString *token, NSString *channel, NSU
     AACallJoined = NO;
     AAJoinBlock = nil;
     AAStopVolumeTimer();
-    if (AABridge) ((void (*)(id, SEL))objc_msgSend)(AABridge, @selector(disconnect));
+    if (AABridge) AACall0(AABridge, @selector(disconnect));
     if (leaveChannelBlock) {
         id stats = [objc_getClass("AgoraChannelStats") new];
         dispatch_async(dispatch_get_main_queue(), ^{

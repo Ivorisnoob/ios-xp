@@ -3,7 +3,7 @@
 #import "AASettings.h"
 
 //
-// missing community / chat icons
+// Missing community / chat icons fix.
 //
 
 static BOOL AAIsTargetHost(NSString *host) {

@@ -1,9 +1,8 @@
 import Foundation
 import LiveKit
 
-/// Objective-C facade over a LiveKit room, used by aa-xp (src/features/LiveKitVoice.x) to stand in for Agora in voice chats
-/// (the same thing AltAmino's Android app does with its Kioraa engine).
-/// Events are delivered on the main queue as (name, info) pairs.
+/// ObjC facade over a LiveKit room, standing in for Agora (see LiveKitVoice.x).
+/// Events are delivered on the main queue as (name, info).
 @objc(AALiveKitBridge)
 public final class AALiveKitBridge: NSObject, RoomDelegate, @unchecked Sendable {
     @objc public static let shared = AALiveKitBridge()
@@ -163,8 +162,9 @@ public final class AALiveKitBridge: NSObject, RoomDelegate, @unchecked Sendable 
 
     public func room(_ room: Room, didDisconnectWithError error: LiveKitError?) {
         guard room === self.room else { return }
-        log("LK disconnected \(error.map { "\($0)" } ?? "")")
-        emit("disconnected", ["error": error.map { "\($0)" } ?? ""])
+        let message = error.map { "\($0)" } ?? ""
+        log("LK disconnected \(message)")
+        emit("disconnected", ["error": message])
     }
 
     public func room(_ room: Room, participant: LocalParticipant, didUpdatePermissions permissions: ParticipantPermissions) {

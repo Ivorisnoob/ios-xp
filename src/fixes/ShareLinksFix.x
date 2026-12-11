@@ -3,7 +3,7 @@
 #import "AASettings.h"
 
 //
-// share links: "Copy link" copies nothing, tapped links open in the browser
+// Shared links fix.
 //
 // 1. Copy link goes through -[NDCContext getLinkForObject:completion:], which
 //    POSTs link-translation and reads linkInfo.shareURLShortCode. The server

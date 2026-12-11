@@ -17,7 +17,7 @@ feeding the app's existing Agora delegate (joins, leaves, mutes, speaking indica
 frameworks next to `aa-xp.dylib` in `Payload/<App>.app/Frameworks/`:
 
 ```sh
-./scripts/build-livekit.sh   # Xcode 26+, builds into packages/livekit/
+./scripts/build-livekit.sh   # Xcode 16.3+ (LiveKit 2.19.0 pinned for Swift tools 6.1), builds into packages/livekit/
 # AALiveKit.framework, LiveKitWebRTC.framework, RustLiveKitFFI.framework (~25 MB)
 ```
 

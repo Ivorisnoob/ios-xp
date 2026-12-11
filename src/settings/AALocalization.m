@@ -1,14 +1,13 @@
 #import "AALocalization.h"
 
-//
-// localization keys
-//
 static NSString *const kAASectionRedirection = @"section.redirection";
+static NSString *const kAASectionVoice = @"section.voice";
 static NSString *const kAASectionGeneral = @"section.general";
 static NSString *const kAASectionAbout = @"section.about";
 static NSString *const kAAFooterRedirection = @"footer.redirection";
 static NSString *const kAAFooterDomainPicker = @"footer.domainPicker";
 static NSString *const kAARowReplacementDomain = @"row.replacementDomain";
+static NSString *const kAARowLiveKitDomain = @"row.liveKitDomain";
 static NSString *const kAARowResetSettings = @"row.resetSettings";
 static NSString *const kAARowVersion = @"row.version";
 static NSString *const kAAAlertResetTitle = @"alert.reset.title";
@@ -30,15 +29,13 @@ static NSString *const kAAPresetCustom = @"preset.custom";
 
 #pragma mark - translations
 
-//
-// english strings
-//
 static NSDictionary<NSString *, NSString *> *AAEnglishStrings(void) {
   static NSDictionary<NSString *, NSString *> *strings = nil;
   static dispatch_once_t onceToken;
   dispatch_once(&onceToken, ^{
     strings = @{
       kAASectionRedirection : @"Redirection",
+      kAASectionVoice : @"Voice",
       kAASectionGeneral : @"General",
       kAASectionAbout : @"About",
       kAAFooterRedirection :
@@ -49,6 +46,7 @@ static NSDictionary<NSString *, NSString *> *AAEnglishStrings(void) {
           @"one. Changes apply to new requests — restart the app for the full "
           @"effect.",
       kAARowReplacementDomain : @"Replacement domain",
+      kAARowLiveKitDomain : @"Voice server",
       kAARowResetSettings : @"Reset settings",
       kAARowVersion : @"Version",
       kAAAlertResetTitle : @"Reset settings?",
@@ -73,15 +71,13 @@ static NSDictionary<NSString *, NSString *> *AAEnglishStrings(void) {
   return strings;
 }
 
-//
-// russian strings
-//
 static NSDictionary<NSString *, NSString *> *AARussianStrings(void) {
   static NSDictionary<NSString *, NSString *> *strings = nil;
   static dispatch_once_t onceToken;
   dispatch_once(&onceToken, ^{
     strings = @{
       kAASectionRedirection : @"Перенаправление",
+      kAASectionVoice : @"Голос",
       kAASectionGeneral : @"Общие",
       kAASectionAbout : @"О твике",
       kAAFooterRedirection :
@@ -92,6 +88,7 @@ static NSDictionary<NSString *, NSString *> *AARussianStrings(void) {
           @"Изменения применяются к новым запросам — для полного эффекта "
           @"перезапустите приложение.",
       kAARowReplacementDomain : @"Домен замены",
+      kAARowLiveKitDomain : @"Голосовой сервер",
       kAARowResetSettings : @"Сбросить настройки",
       kAARowVersion : @"Версия",
       kAAAlertResetTitle : @"Сбросить настройки?",
@@ -118,11 +115,7 @@ static NSDictionary<NSString *, NSString *> *AARussianStrings(void) {
 
 #pragma mark - language detection
 
-//
-// language code helpers
-//
-// Normalizes a language code: "ru-RU" -> "ru", "en_US" -> "en".
-//
+// "ru-RU" -> "ru", "en_US" -> "en"
 static NSString *AANormalizedLanguageCode(NSString *language) {
   if (language.length == 0) {
     return nil;
@@ -134,9 +127,6 @@ static NSString *AANormalizedLanguageCode(NSString *language) {
   return code.lowercaseString;
 }
 
-//
-// the language of the app interface
-//
 static NSString *AAApplicationLanguage(void) {
   NSBundle *bundle = [NSBundle mainBundle];
 
@@ -150,11 +140,7 @@ static NSString *AAApplicationLanguage(void) {
   return nil;
 }
 
-//
-// the resolved language
-//
-// The localization of the app first, the system language second.
-//
+// App language first, system language second.
 static NSString *AAResolvedLanguage(void) {
   static NSString *language = nil;
   static dispatch_once_t onceToken;
@@ -184,17 +170,9 @@ static NSString *AAResolvedLanguage(void) {
 
 #pragma mark - api
 
-//
-// the current language of the interface
-//
 NSString *AALocalizationLanguage(void) { return AAResolvedLanguage(); }
 
-//
-// the lookup of a string
-//
-// The selected language first, english as a fallback, the key itself if the
-// key is unknown.
-//
+// Selected language, English fallback, then the key itself.
 NSString *AALocalizedString(NSString *key) {
   if (key.length == 0) {
     return @"";
