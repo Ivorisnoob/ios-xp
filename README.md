@@ -2,7 +2,7 @@
 
 iOS tweak that redirects to AltAmino servers, contains QOL improvements and fixes.
 
-Reqs iOS 13.0 or higher.
+Reqs iOS 13.0 or higher (iOS 14.0 or higher recommended).
 
 Written on ObjC so it's thin and works everywhere.
 
