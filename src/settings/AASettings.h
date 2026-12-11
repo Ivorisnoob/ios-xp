@@ -30,6 +30,10 @@ extern NSString *const AASettingsVersion;
 
 - (NSString *)effectiveTargetDomain;
 
+// Base domain the app is redirected to (altamino.top, mirror.altamino.top or
+// the custom domain), without the service. prefix.
+- (NSString *)effectiveBaseDomain;
+
 + (NSString *)titleForPreset:(AASettingsTargetPreset)preset;
 
 + (nullable NSString *)serviceHostForPreset:(AASettingsTargetPreset)preset;
