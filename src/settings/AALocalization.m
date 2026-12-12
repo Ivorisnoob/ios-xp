@@ -36,6 +36,15 @@ static NSDictionary<NSString *, NSString *> *AAEnglishStrings(void) {
     strings = @{
       kAASectionRedirection : @"Redirection",
       kAASectionVoice : @"Voice",
+      @"profile.team" : @"AltTeam",
+      @"checkin.result" : @"Checked in · %ld\nAlready checked in · %ld\nFailed · %ld\nRemaining · %ld",
+      @"checkin.failed" : @"Check-in failed. Check your connection and sign-in, then try again.",
+      @"checkin.all" : @"Check in to all communities",
+      @"checkin.short" : @"Check in to all",
+      @"checkin.busy" : @"Checking in…",
+      @"chat.editFailed" : @"Could not save your edit. Please try again.",
+      @"chat.edit" : @"Edit message",
+      @"chat.edited" : @"edited",
       kAASectionGeneral : @"General",
       kAASectionAbout : @"About",
       kAAFooterRedirection :
@@ -78,6 +87,15 @@ static NSDictionary<NSString *, NSString *> *AARussianStrings(void) {
     strings = @{
       kAASectionRedirection : @"Перенаправление",
       kAASectionVoice : @"Голос",
+      @"profile.team" : @"Команда AltAmino",
+      @"checkin.result" : @"Отмечено · %ld\nУже отмечено · %ld\nОшибок · %ld\nОсталось · %ld",
+      @"checkin.failed" : @"Не удалось отметиться. Проверьте подключение и вход в аккаунт.",
+      @"checkin.all" : @"Отметиться во всех сообществах",
+      @"checkin.short" : @"Отметиться везде",
+      @"checkin.busy" : @"Отмечаемся…",
+      @"chat.editFailed" : @"Не удалось сохранить изменения. Попробуйте ещё раз.",
+      @"chat.edit" : @"Изменить сообщение",
+      @"chat.edited" : @"изменено",
       kAASectionGeneral : @"Общие",
       kAASectionAbout : @"О твике",
       kAAFooterRedirection :
