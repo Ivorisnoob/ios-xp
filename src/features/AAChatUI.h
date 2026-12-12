@@ -74,6 +74,9 @@ void AARememberTile(AAChat *chat, NSDictionary *message, NSDictionary *body);
 void AARefreshAlbums(AAChat *chat);
 void AASetReactions(AAChat *chat, NDCChatMessage *message, NSArray *entries);
 void AAMessageMenu(AAChat *chat, AACell *cell);
+// Visible message area in the cell's content view: the album grid or bubble.
+CGRect AAFocusRect(AACell *cell);
+void AAShowAlbum(UIViewController *owner, NSArray<NSDictionary *> *tiles, NSUInteger index);
 void AASelect(AAChat *chat, NDCChatMessage *message);
 void AARefreshCells(AAChat *chat);
 

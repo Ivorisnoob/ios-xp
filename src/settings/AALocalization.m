@@ -9,6 +9,7 @@ static NSString *const kAAFooterDomainPicker = @"footer.domainPicker";
 static NSString *const kAARowReplacementDomain = @"row.replacementDomain";
 static NSString *const kAARowLiveKitDomain = @"row.liveKitDomain";
 static NSString *const kAARowResetSettings = @"row.resetSettings";
+static NSString *const kAARowProfileStudio = @"row.profileStudio";
 static NSString *const kAARowVersion = @"row.version";
 static NSString *const kAAAlertResetTitle = @"alert.reset.title";
 static NSString *const kAAAlertResetMessage = @"alert.reset.message";
@@ -57,6 +58,7 @@ static NSDictionary<NSString *, NSString *> *AAEnglishStrings(void) {
       kAARowReplacementDomain : @"Replacement domain",
       kAARowLiveKitDomain : @"Voice server",
       kAARowResetSettings : @"Reset settings",
+      kAARowProfileStudio : @"Profile Studio",
       kAARowVersion : @"Version",
       kAAAlertResetTitle : @"Reset settings?",
       kAAAlertResetMessage :
@@ -108,6 +110,7 @@ static NSDictionary<NSString *, NSString *> *AARussianStrings(void) {
       kAARowReplacementDomain : @"Домен замены",
       kAARowLiveKitDomain : @"Голосовой сервер",
       kAARowResetSettings : @"Сбросить настройки",
+      kAARowProfileStudio : @"Студия профиля",
       kAARowVersion : @"Версия",
       kAAAlertResetTitle : @"Сбросить настройки?",
       kAAAlertResetMessage :

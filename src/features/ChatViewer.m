@@ -1,6 +1,7 @@
 #import "AAChatUI.h"
 #import <AVKit/AVKit.h>
 #import <objc/runtime.h>
+#import "AAProfile.h"
 
 // A custom asset loader keeps one-view video bytes out of temporary files.
 @interface AAViewer : UIViewController <AVAssetResourceLoaderDelegate>
@@ -146,4 +147,145 @@ void AAOpenOnce(AAChat *chat, NDCChatMessage *message) {
     });
     AASheet(chat,confirm,nil);
   });
+}
+
+#pragma mark - album gallery
+
+@interface AAGallery : UIViewController <UIScrollViewDelegate>
+@property(nonatomic,copy) NSArray<NSDictionary *> *tiles;
+@property(nonatomic) NSUInteger index;
+@property(nonatomic,strong) UIScrollView *pager;
+@property(nonatomic,strong) UILabel *counter;
+@property(nonatomic,strong) NSMutableArray<UIScrollView *> *pages;
+@end
+
+@implementation AAGallery
+- (void)viewDidLoad {
+  [super viewDidLoad];
+  self.view.backgroundColor = UIColor.blackColor;
+  self.pager = [[UIScrollView alloc] initWithFrame:self.view.bounds];
+  self.pager.pagingEnabled = YES;
+  self.pager.showsHorizontalScrollIndicator = NO;
+  self.pager.delegate = self;
+  self.pager.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  if (@available(iOS 13.0,*)) self.pager.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+  [self.view addSubview:self.pager];
+  self.pages = [NSMutableArray array];
+  for (NSDictionary *tile in self.tiles) {
+    UIScrollView *page = [UIScrollView new];
+    page.delegate = self;
+    page.maximumZoomScale = 3;
+    page.showsVerticalScrollIndicator = NO;
+    page.showsHorizontalScrollIndicator = NO;
+    UIImageView *image = [UIImageView new];
+    image.contentMode = UIViewContentModeScaleAspectFit;
+    image.tag = 5;
+    [page addSubview:image];
+    BOOL video = [tile[@"video"] boolValue];
+    if (!video) AAImage(image,tile[@"url"]);
+    else {
+      __weak AAGallery *weakSelf = self;
+      UIButton *play = [AAChatButton button:@"" action:^{
+        AAShowMedia(weakSelf,[NSURL URLWithString:AAStr(tile[@"url"])],YES);
+      }];
+      [play setImage:[UIImage systemImageNamed:@"play.circle.fill"] forState:UIControlStateNormal];
+      [play setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:64] forImageInState:UIControlStateNormal];
+      play.tintColor = UIColor.whiteColor;
+      play.accessibilityLabel = AAT(@"Play video",@"Воспроизвести видео");
+      play.tag = 6;
+      [page addSubview:play];
+    }
+    UITapGestureRecognizer *zoom = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(zoom:)];
+    zoom.numberOfTapsRequired = 2;
+    [page addGestureRecognizer:zoom];
+    [self.pager addSubview:page];
+    [self.pages addObject:page];
+  }
+  UIPanGestureRecognizer *pull = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(pull:)];
+  [self.view addGestureRecognizer:pull];
+  __weak AAGallery *weakSelf = self;
+  UIButton *close = [AAChatButton button:@"" action:^{ [weakSelf dismissViewControllerAnimated:YES completion:nil]; }];
+  [close setImage:[UIImage systemImageNamed:@"xmark"] forState:UIControlStateNormal];
+  close.accessibilityLabel = AAT(@"Close",@"Закрыть");
+  close.backgroundColor = [UIColor colorWithWhite:0.15 alpha:0.8];
+  close.layer.cornerRadius = 20; close.tintColor = UIColor.whiteColor;
+  close.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.view addSubview:close];
+  self.counter = [UILabel new];
+  self.counter.font = [UIFont monospacedDigitSystemFontOfSize:15 weight:UIFontWeightSemibold];
+  self.counter.textColor = UIColor.whiteColor;
+  self.counter.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.view addSubview:self.counter];
+  [NSLayoutConstraint activateConstraints:@[
+    [close.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8],
+    [close.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-14],
+    [close.widthAnchor constraintEqualToConstant:40],[close.heightAnchor constraintEqualToConstant:40],
+    [self.counter.centerYAnchor constraintEqualToAnchor:close.centerYAnchor],
+    [self.counter.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor]]];
+  [self updateCounter];
+}
+- (void)viewDidLayoutSubviews {
+  [super viewDidLayoutSubviews];
+  CGSize size = self.view.bounds.size;
+  [self.pages enumerateObjectsUsingBlock:^(UIScrollView *page,NSUInteger i,BOOL *stop) {
+    page.frame = CGRectMake(i*size.width,0,size.width,size.height);
+    [page viewWithTag:5].frame = page.bounds;
+    UIView *play = [page viewWithTag:6];
+    play.frame = CGRectMake(0,0,96,96);
+    play.center = CGPointMake(size.width/2,size.height/2);
+  }];
+  self.pager.contentSize = CGSizeMake(size.width*self.pages.count,size.height);
+  self.pager.contentOffset = CGPointMake(size.width*self.index,0);
+}
+- (void)updateCounter {
+  self.counter.text = self.tiles.count > 1 ?
+      [NSString stringWithFormat:@"%lu / %lu",(unsigned long)self.index+1,(unsigned long)self.tiles.count] : @"";
+}
+- (UIView *)viewForZoomingInScrollView:(UIScrollView *)view {
+  return view == self.pager ? nil : [view viewWithTag:5];
+}
+- (void)scrollViewDidEndDecelerating:(UIScrollView *)view {
+  if (view != self.pager) return;
+  NSUInteger page = (NSUInteger)lround(view.contentOffset.x/MAX(1,view.bounds.size.width));
+  if (page == self.index) return;
+  for (UIScrollView *other in self.pages) [other setZoomScale:1 animated:NO];
+  self.index = MIN(page,self.tiles.count-1);
+  AAHaptic(AAHapticSelection);
+  [self updateCounter];
+}
+- (void)zoom:(UITapGestureRecognizer *)tap {
+  UIScrollView *page = (UIScrollView *)tap.view;
+  if (page.zoomScale > 1) { [page setZoomScale:1 animated:YES]; return; }
+  CGPoint at = [tap locationInView:[page viewWithTag:5]];
+  [page zoomToRect:CGRectMake(at.x-60,at.y-60,120,120) animated:YES];
+}
+- (void)pull:(UIPanGestureRecognizer *)pan {
+  UIScrollView *page = self.index < self.pages.count ? self.pages[self.index] : nil;
+  if (page.zoomScale > 1) return;
+  CGPoint move = [pan translationInView:self.view];
+  if (pan.state == UIGestureRecognizerStateChanged) {
+    if (fabs(move.y) < fabs(move.x)) return;
+    self.pager.transform = CGAffineTransformMakeTranslation(0,move.y);
+    self.view.backgroundColor = [UIColor colorWithWhite:0 alpha:MAX(0.3,1-fabs(move.y)/400)];
+  } else if (pan.state == UIGestureRecognizerStateEnded || pan.state == UIGestureRecognizerStateCancelled) {
+    if (fabs(move.y) > 120 || fabs([pan velocityInView:self.view].y) > 900) {
+      [self dismissViewControllerAnimated:YES completion:nil];
+      return;
+    }
+    [UIView animateWithDuration:0.3 delay:0 usingSpringWithDamping:0.8 initialSpringVelocity:0 options:0 animations:^{
+      self.pager.transform = CGAffineTransformIdentity;
+      self.view.backgroundColor = UIColor.blackColor;
+    } completion:nil];
+  }
+}
+@end
+
+void AAShowAlbum(UIViewController *owner, NSArray<NSDictionary *> *tiles, NSUInteger index) {
+  if (!owner || owner.presentedViewController || !tiles.count) return;
+  AAGallery *gallery = [AAGallery new];
+  gallery.tiles = tiles;
+  gallery.index = MIN(index,tiles.count-1);
+  gallery.modalPresentationStyle = UIModalPresentationOverFullScreen;
+  gallery.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
+  [owner presentViewController:gallery animated:YES completion:nil];
 }

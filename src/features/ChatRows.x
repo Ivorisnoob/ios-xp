@@ -1,5 +1,8 @@
 #import "AAChatUI.h"
+#import "AAProfile.h"
 #import <objc/runtime.h>
+
+static const NSTimeInterval AAHoldTime = 0.3;
 
 @protocol AAItem <NSObject>
 - (NDCChatMessage *)message;
@@ -45,13 +48,45 @@ static BOOL AALive(NDCChatMessage *m) {
 }
 NSArray *AACurrentReactions(NDCChatMessage *m) { return objc_getAssociatedObject(m,&AAReactionKey); }
 static NSArray *AAGroup(NDCChatMessage *m) { return objc_getAssociatedObject(m,&AAGroupKey); }
+static CGFloat AAOverhead = 44;
+
+// Android ChatAlbums layout: rows of up to three, 2 pt gaps, tile height clamped to 92–184.
+static NSArray<NSValue *> *AAAlbumFrames(NSUInteger count, CGFloat width, CGFloat *height) {
+  NSMutableArray *frames = [NSMutableArray array];
+  NSUInteger rows = MAX(1, (count + 2) / 3), base = count / rows, extra = count % rows, index = 0;
+  CGFloat y = 0, gap = 2;
+  for (NSUInteger row = 0; row < rows; row++) {
+    NSUInteger columns = base + (row < extra ? 1 : 0);
+    CGFloat tile = floor((width - (columns - 1) * gap) / columns);
+    CGFloat tall = MAX(92, MIN(184, round(tile * 0.94)));
+    if (columns == 1) tall = MIN(220, round(width * 0.75));
+    for (NSUInteger column = 0; column < columns && index < count; column++, index++) {
+      CGFloat w = column + 1 == columns ? width - column * (tile + gap) : tile;
+      [frames addObject:[NSValue valueWithCGRect:CGRectMake(column * (tile + gap), y, w, tall)]];
+    }
+    y += tall + gap;
+  }
+  if (height) *height = MAX(0, y - gap);
+  return frames;
+}
+
+static CGFloat AAAlbumWidth(void) {
+  return MIN(300, UIScreen.mainScreen.bounds.size.width - 104);
+}
+
+static CGFloat AAAlbumHeight(NSUInteger count) {
+  CGFloat height = 0;
+  AAAlbumFrames(count, AAAlbumWidth(), &height);
+  return height + 22;
+}
+
 static CGFloat AAHeight(id<AAItem> item,CGFloat original) {
   if (![item respondsToSelector:@selector(message)]) return original;
   NDCChatMessage *m = item.message;
   NSArray *album = AAGroup(m);
   if (album && !album.count) return 0.01;
-  if (album.count) original = MAX(original,188);
-  return original + (AACurrentReactions(m).count ? 29 : 0);
+  if (album.count) original = AAAlbumHeight(album.count) + AAOverhead;
+  return original + (AACurrentReactions(m).count ? 36 : 0);
 }
 
 static void AAResize(AAChat *chat) {
@@ -249,10 +284,23 @@ void AASelect(AAChat *chat,NDCChatMessage *m) {
 @interface AARowDecoration : NSObject
 @property(nonatomic,copy) NSArray *signature;
 @property(nonatomic,strong) NSMutableArray<UIView *> *views;
+@property(nonatomic,weak) UIView *hiddenBubble;
+@property(nonatomic) CGRect focus;
 @end
 @implementation AARowDecoration
-- (void)dealloc { for (UIView *view in _views) [view removeFromSuperview]; }
+- (void)dealloc {
+  for (UIView *view in _views) [view removeFromSuperview];
+  _hiddenBubble.alpha = 1;
+}
 @end
+
+CGRect AAFocusRect(AACell *cell) {
+  AARowDecoration *row = objc_getAssociatedObject(cell,&AAControlsKey);
+  if (row && !CGRectIsEmpty(row.focus)) return row.focus;
+  UIView *bubble = [cell respondsToSelector:@selector(imageButton)] ? cell.imageButton :
+      ([cell respondsToSelector:@selector(bubbleBox)] ? cell.bubbleBox : nil);
+  return bubble.window ? [bubble convertRect:bubble.bounds toView:cell.contentView] : CGRectZero;
+}
 
 static void AAAdd(AARowDecoration *row, UIView *parent,UIView *child,CGRect frame) {
   child.frame = frame;
@@ -281,36 +329,81 @@ static void AABlur(UIView *parent, NSString *key, AAChat *chat, AARowDecoration 
   [blur.contentView addSubview:reveal];
 }
 
-static void AAAlbum(AAChat *chat, NSArray *tiles, UIView *parent, CGRect frame, AARowDecoration *row) {
-  UIView *grid = [UIView new];
-  grid.backgroundColor = UIColor.secondarySystemBackgroundColor;
-  grid.layer.cornerRadius = 14; grid.clipsToBounds = YES;
+@interface AAAlbumGrid : UIView
+@property(nonatomic,weak) AACell *cell;
+@end
+@implementation AAAlbumGrid
+- (void)press:(UILongPressGestureRecognizer *)press {
+  AACell *cell = self.cell;
+  AAChat *chat = AAParent(cell);
+  if (press.state == UIGestureRecognizerStateBegan && chat && cell) AAMessageMenu(chat,cell);
+}
+@end
+
+static CGRect AAAlbum(AAChat *chat, AACell *cell, NSArray *tiles, UIView *parent, CGRect bubble, BOOL mine, AARowDecoration *row) {
+  CGFloat width = AAAlbumWidth(), height = 0;
+  NSArray *frames = AAAlbumFrames(tiles.count,width,&height);
+  CGFloat x = mine ? CGRectGetMaxX(bubble) - width : CGRectGetMinX(bubble);
+  x = MAX(4,MIN(x,parent.bounds.size.width-width-4));
+  CGRect frame = CGRectMake(x,CGRectGetMinY(bubble),width,height);
+  AAAlbumGrid *grid = [AAAlbumGrid new];
+  grid.cell = cell;
+  grid.layer.cornerRadius = 16;
+  if (@available(iOS 13.0,*)) grid.layer.cornerCurve = kCACornerCurveContinuous;
+  grid.clipsToBounds = YES;
+  UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:grid action:@selector(press:)];
+  hold.minimumPressDuration = AAHoldTime;
+  [grid addGestureRecognizer:hold];
   AAAdd(row,parent,grid,frame);
-  NSUInteger columns = tiles.count<=4 ? 2 : (tiles.count<=9 ? 3 : 4);
-  NSUInteger rows = (tiles.count+columns-1)/columns;
-  CGFloat height = CGRectGetHeight(frame)/rows;
+  UILabel *caption = [UILabel new];
+  caption.text = [NSString stringWithFormat:AAT(@"Album · %lu",@"Альбом · %lu"),(unsigned long)tiles.count];
+  caption.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+  caption.textColor = UIColor.secondaryLabelColor;
+  caption.textAlignment = mine ? NSTextAlignmentRight : NSTextAlignmentLeft;
+  AAAdd(row,parent,caption,CGRectMake(x+6,CGRectGetMaxY(frame)+4,width-12,16));
   __weak AAChat *weakChat = chat;
+  NSArray *gallery = [tiles copy];
   [tiles enumerateObjectsUsingBlock:^(NSDictionary *tile,NSUInteger index,BOOL *stop) {
-    NSUInteger line = index/columns;
-    CGFloat width = CGRectGetWidth(frame)/MIN(columns,tiles.count-line*columns);
-    CGRect rect = CGRectInset(CGRectMake((index%columns)*width,line*height,width,height),1,1);
+    CGRect rect = [frames[index] CGRectValue];
     BOOL video = [tile[@"video"] boolValue];
-    AAChatButton *button = [AAChatButton button:video ? @"▶︎" : @"" action:^{
-      AAShowMedia(weakChat,[NSURL URLWithString:tile[@"url"]],video);
+    AAChatButton *button = [AAChatButton button:@"" action:^{
+      AAHaptic(AAHapticLight);
+      AAShowAlbum(weakChat,gallery,index);
     }];
-    button.backgroundColor = UIColor.darkGrayColor;
-    button.tintColor = UIColor.whiteColor;
+    button.backgroundColor = UIColor.tertiarySystemFillColor;
     button.frame = rect; button.clipsToBounds = YES;
-    button.accessibilityLabel = [NSString stringWithFormat:AAT(@"Item %lu",@"Файл %lu"),(unsigned long)index+1];
+    button.accessibilityLabel = [NSString stringWithFormat:AAT(@"%@ %lu of %lu",@"%@ %lu из %lu"),
+        video ? AAT(@"Video",@"Видео") : AAT(@"Photo",@"Фото"),(unsigned long)index+1,(unsigned long)tiles.count];
     [grid addSubview:button];
+    UIImageView *placeholder = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:video ? @"video" : @"photo"]];
+    placeholder.tintColor = UIColor.tertiaryLabelColor;
+    placeholder.center = CGPointMake(rect.size.width/2,rect.size.height/2);
+    placeholder.userInteractionEnabled = NO;
+    [button addSubview:placeholder];
     if (!video) {
       UIImageView *photo = [[UIImageView alloc] initWithFrame:button.bounds];
       photo.contentMode = UIViewContentModeScaleAspectFill;
-      [button insertSubview:photo atIndex:0];
+      photo.userInteractionEnabled = NO;
+      [button addSubview:photo];
       AAImage(photo,tile[@"url"]);
+    } else {
+      UIView *disc = [[UIView alloc] initWithFrame:CGRectMake(0,0,44,44)];
+      disc.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55];
+      disc.layer.cornerRadius = 22;
+      disc.userInteractionEnabled = NO;
+      disc.center = placeholder.center;
+      UIImageView *play = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"play.fill"]];
+      play.tintColor = UIColor.whiteColor;
+      play.center = CGPointMake(23,22);
+      [disc addSubview:play];
+      [button addSubview:disc];
     }
-    if (tile[@"spoiler"]) AABlur(grid,tile[@"messageID"],chat,row,rect);
+    if (tile[@"spoiler"]) {
+      CGRect inParent = [grid convertRect:rect toView:parent];
+      AABlur(parent,tile[@"messageID"],chat,row,inParent);
+    }
   }];
+  return CGRectUnion(frame,CGRectMake(x,CGRectGetMaxY(frame),width,22));
 }
 
 static void AADecorate(AACell *cell) {
@@ -357,8 +450,18 @@ static void AADecorate(AACell *cell) {
     AAAdd(row,avatar,portrait,avatar.bounds);
     AAImage(portrait,icon);
   }
+  BOOL mine = [chat.dataSource.context.session.userID isEqual:m.userID];
+  row.focus = rect;
   if (album.count) {
-    AAAlbum(chat,album,host,rect,row);
+    // Keep the native space above the bubble (name, avatar) and a small bottom margin.
+    CGFloat overhead = MIN(90,MAX(20,rect.origin.y + 12));
+    if (fabs(overhead - AAOverhead) > 1) {
+      AAOverhead = overhead;
+      dispatch_async(dispatch_get_main_queue(), ^{ AAResize(weakChat); });
+    }
+    row.focus = AAAlbum(chat,cell,album,host,rect,mine,row);
+    bubble.alpha = 0;
+    row.hiddenBubble = bubble;
   } else if (AAIsViewOnce(m)) {
     UIButton *open = [AAChatButton button:@"" action:^{ AAOpenOnce(weakChat,m); }];
     open.accessibilityLabel = AAT(@"Tap to view once",@"Открыть один раз");
@@ -382,30 +485,60 @@ static void AADecorate(AACell *cell) {
   if (entries.count) {
     UIScrollView *strip = [UIScrollView new];
     strip.showsHorizontalScrollIndicator = NO;
-    CGFloat width = MIN(host.bounds.size.width-20,entries.count*62);
-    CGFloat x = MAX(8,MIN(rect.origin.x,host.bounds.size.width-width-8));
-    AAAdd(row,host,strip,CGRectMake(x,MAX(0,host.bounds.size.height-29),width,29));
+    strip.clipsToBounds = NO;
     CGFloat cursor = 0;
+    NSMutableArray *chips = [NSMutableArray array];
     for (NSDictionary *entry in entries) {
       if (![entry isKindOfClass:NSDictionary.class] || !AAStr(entry[@"key"]).length) continue;
-      BOOL sticker = [entry[@"kind"] isEqual:@"sticker"];
-      NSString *title = [NSString stringWithFormat:@"%@ %@",sticker ? @"    " : AAStr(entry[@"value"]),entry[@"count"]];
-      UIButton *chip = [AAChatButton button:title action:^{ AAReactionDetails(weakChat,m,entry); }];
-      chip.frame = CGRectMake(cursor,1,58,26);
-      chip.backgroundColor = [entry[@"selected"] boolValue] ?
-          [UIColor.systemIndigoColor colorWithAlphaComponent:0.28] : UIColor.tertiarySystemBackgroundColor;
-      chip.tintColor = UIColor.labelColor; chip.layer.cornerRadius = 13;
-      chip.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-      chip.titleLabel.adjustsFontSizeToFitWidth = YES;
-      [strip addSubview:chip];
+      BOOL sticker = [entry[@"kind"] isEqual:@"sticker"], chosen = [entry[@"selected"] boolValue];
+      NSString *count = [NSString stringWithFormat:@"%@",entry[@"count"] ?: @1];
+      UIButton *chip = [AAChatButton button:@"" action:^{
+        AAHaptic(AAHapticLight);
+        AAToggleReaction(weakChat,m,entry[@"kind"],entry[@"value"]);
+      }];
+      UILabel *glyph = [UILabel new];
+      glyph.text = sticker ? @"" : AAStr(entry[@"value"]);
+      glyph.font = [UIFont systemFontOfSize:15];
+      [glyph sizeToFit];
+      UILabel *number = [UILabel new];
+      number.text = count;
+      number.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightSemibold];
+      number.textColor = chosen ? UIColor.whiteColor : UIColor.labelColor;
+      [number sizeToFit];
+      CGFloat icon = sticker ? 20 : glyph.bounds.size.width;
+      CGFloat width = 10 + icon + 4 + number.bounds.size.width + 10;
+      chip.frame = CGRectMake(cursor,2,MAX(44,width),28);
+      chip.backgroundColor = chosen ? AAHexColor(@"#2779B4") : UIColor.secondarySystemFillColor;
+      chip.layer.cornerRadius = 14;
+      chip.layer.borderWidth = 1;
+      chip.layer.borderColor = (chosen ? AAHexColor(@"#84C6F0") : [UIColor.separatorColor colorWithAlphaComponent:0.4]).CGColor;
+      CGFloat start = (chip.bounds.size.width - width)/2 + 10;
       if (sticker) {
-        UIImageView *image = [[UIImageView alloc] initWithFrame:CGRectMake(4,2,22,22)];
+        UIImageView *image = [[UIImageView alloc] initWithFrame:CGRectMake(start,4,20,20)];
         image.contentMode = UIViewContentModeScaleAspectFit;
+        image.userInteractionEnabled = NO;
         [chip addSubview:image]; AAImage(image,entry[@"icon"]);
+      } else {
+        glyph.frame = CGRectMake(start,0,icon,28);
+        [chip addSubview:glyph];
       }
-      cursor += 62;
+      number.frame = CGRectMake(start+icon+4,0,number.bounds.size.width,28);
+      [chip addSubview:number];
+      chip.accessibilityLabel = [NSString stringWithFormat:@"%@, %@%@",sticker ? AAT(@"Sticker",@"Стикер") : AAStr(entry[@"value"]),count,
+          chosen ? AAT(@", your reaction",@", ваша реакция") : @""];
+      [chip addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:chip action:@selector(aa_details:)]];
+      objc_setAssociatedObject(chip,&AAReactionKey,@[m,entry],OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      [strip addSubview:chip];
+      [chips addObject:chip];
+      cursor += chip.bounds.size.width + 6;
     }
-    strip.contentSize = CGSizeMake(cursor,26);
+    CGFloat width = MIN(host.bounds.size.width-16,MAX(0,cursor-6));
+    CGRect focus = row.focus;
+    CGFloat x = mine ? CGRectGetMaxX(focus) - width : CGRectGetMinX(focus);
+    x = MAX(8,MIN(x,host.bounds.size.width-width-8));
+    AAAdd(row,host,strip,CGRectMake(x,MAX(0,host.bounds.size.height-34),width,32));
+    strip.contentSize = CGSizeMake(MAX(0,cursor-6),32);
+    if (mine && cursor - 6 > width) strip.contentOffset = CGPointMake(cursor - 6 - width,0);
   }
   if (selecting) {
     UIButton *toggle = [AAChatButton button:selected ? @"  ✓  " : @"  ○  " action:^{ AASelect(weakChat,m); }];
@@ -439,7 +572,20 @@ static void AADecorate(AACell *cell) {
 }
 %end
 
+// Amino's bubble long press uses the 0.5 s default; make the message menu open sooner.
+static void AAQuickHold(UIView *view, NSInteger depth) {
+  for (UIGestureRecognizer *gesture in view.gestureRecognizers)
+    if ([gesture isKindOfClass:UILongPressGestureRecognizer.class] &&
+        ((UILongPressGestureRecognizer *)gesture).minimumPressDuration > AAHoldTime)
+      ((UILongPressGestureRecognizer *)gesture).minimumPressDuration = AAHoldTime;
+  if (depth > 0) for (UIView *child in view.subviews) AAQuickHold(child, depth - 1);
+}
+
 %hook NDCChatMessageBaseTableCell
+- (void)didMoveToWindow {
+  %orig;
+  if (self.window) AAQuickHold(self.contentView, 4);
+}
 - (void)didLongPressOnBubbleBox:(UILongPressGestureRecognizer *)press {
   AAChat *chat = AAParent(self);
   if (!chat || !AALive(self.message) || !AABuild(chat,self.message)) { %orig; return; }
@@ -482,3 +628,14 @@ static void AADecorate(AACell *cell) {
   AADecorate(self);
 }
 %end
+
+@implementation UIButton (AAReactionDetails)
+- (void)aa_details:(UILongPressGestureRecognizer *)press {
+  if (press.state != UIGestureRecognizerStateBegan) return;
+  NSArray *pair = objc_getAssociatedObject(self,&AAReactionKey);
+  AAChat *chat = AAParent(self);
+  if (pair.count != 2 || !chat) return;
+  AAHaptic(AAHapticMedium);
+  AAReactionDetails(chat,pair[0],pair[1]);
+}
+@end

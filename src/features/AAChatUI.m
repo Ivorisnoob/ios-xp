@@ -77,7 +77,11 @@ void AAImage(UIImageView *target, NSString *url) {
     if (!image) return;
     [cache setObject:image forKey:url cost:image.size.width * image.size.height * 4];
     dispatch_async(dispatch_get_main_queue(), ^{
-      if ([objc_getAssociatedObject(weakTarget, &imageKey) isEqual:url]) weakTarget.image = image;
+      UIImageView *view = weakTarget;
+      if (![objc_getAssociatedObject(view, &imageKey) isEqual:url]) return;
+      if (!view.window) { view.image = image; return; }
+      [UIView transitionWithView:view duration:0.22 options:UIViewAnimationOptionTransitionCrossDissolve |
+          UIViewAnimationOptionAllowUserInteraction animations:^{ view.image = image; } completion:nil];
     });
   }] resume];
 }
