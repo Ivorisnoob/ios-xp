@@ -1,38 +1,17 @@
-#import "AARequests.h"
-#import "AALocalization.h"
-#import "AAChatMessage.h"
+#import "AAChatUI.h"
 
-@protocol AAChatSource <NSObject>
-- (id<AAContext>)context;
-- (NSString *)threadID;
-- (void)updateMessage:(NDCChatMessage *)message;
-@end
-
-@interface NDCChatMessageListViewController : UIViewController
-- (id<AAChatSource>)dataSource;
-@end
-
-@interface NDCChatMessageBaseTableCell : UITableViewCell
-- (NDCChatMessage *)message;
-- (void)replyChatMessage:(id)sender;
-- (void)aa_swipe:(UISwipeGestureRecognizer *)gesture;
-@end
-
-static void AAEditMessage(NDCChatMessageListViewController *chat, NDCChatMessage *message) {
+void AAEditMessage(NDCChatMessageListViewController *chat, NDCChatMessage *message) {
   id<AAChatSource> source = chat.dataSource;
   if (![source isKindOfClass:%c(NDCChatMessageListViewDataSource)] ||
       ![source.threadID isEqualToString:message.threadID] || chat.presentedViewController) return;
   id<AAContext> context = source.context;
   if (![context.session.userID isEqualToString:message.userID]) return;
-  NSNumber *scope = AACommunityScope(message);
-  id<AABuilder> builder = scope ? (scope.integerValue > 0 ?
-      [context requestBuilderWithCommunityID:scope.integerValue] : context.globalRequestBuilder)
-      : context.requestBuilder;
+  id<AABuilder> builder = AABuild(chat,message);
   UIAlertController *alert = [UIAlertController
       alertControllerWithTitle:AALocalizedString(@"chat.edit") message:nil
       preferredStyle:UIAlertControllerStyleAlert];
   [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
-    field.text = message.content;
+    field.text = AAOriginalText(message);
   }];
   [alert addAction:[UIAlertAction actionWithTitle:AALocalizedString(@"button.cancel")
                                            style:UIAlertActionStyleCancel handler:nil]];
@@ -41,7 +20,7 @@ static void AAEditMessage(NDCChatMessageListViewController *chat, NDCChatMessage
       style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
     NSString *text = input.text;
     if (![text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length ||
-        [text isEqualToString:message.content]) return;
+        [text isEqualToString:AAOriginalText(message)]) return;
     NSString *path = [NSString stringWithFormat:@"chat/thread/%@/message/%@",
                       message.threadID, message.messageID];
     AAPost(builder, path, @{@"content":text}, ^(NSDictionary *response) {

@@ -3,11 +3,16 @@
 
 void AAPost(id<AABuilder> builder, NSString *path, NSDictionary *body,
             void (^completion)(NSDictionary *response)) {
-  id<AARequest> request = [builder POST:path body:body];
+  AARequestJSON([builder POST:path body:body], completion);
+}
+
+void AARequestJSON(id<AARequest> request, void (^completion)(NSDictionary *response)) {
   if (![request respondsToSelector:@selector(sendWithVerifiedCompletionHandler:)]) {
     completion(nil);
     return;
   }
+  [request setDisableLogging:YES];
+  [request setIgnoresCache:YES];
   [request setNeedsVerifyResponseData:YES];
   [request setTimeoutInterval:40];
   [request sendWithVerifiedCompletionHandler:^(id root, id response, id error) {

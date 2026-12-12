@@ -16,14 +16,15 @@
 @property(nonatomic, copy) NSString *plainText;
 @end
 
-
-
 %hook NDCChatMessageTableItemFactory
 + (id)tableItemWithMessage:(NDCChatMessage *)message showNickname:(BOOL)show
          userLevelBadgeURL:(id)badge isLeftSide:(BOOL)left isOutBound:(BOOL)outbound
              masksIfNeeded:(BOOL)mask thread:(id)thread {
   if (message.type == 200 && !message.isHidden && message.content.length) {
     return [[%c(NDCChatMessageInfoTableItem) alloc] initWithMessage:message];
+  }
+  if (AAExtras(message)[@"persona"] && !message.isHidden && !message.isDeleted) {
+    return %orig(message, YES, badge, left, outbound, mask, thread);
   }
   return %orig;
 }

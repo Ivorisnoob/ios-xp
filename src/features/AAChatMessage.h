@@ -12,3 +12,8 @@
 BOOL AAIsEdited(NDCChatMessage *message);
 NSNumber *AACommunityScope(NDCChatMessage *message);
 BOOL AAIsViewOnce(NDCChatMessage *message);
+
+NSDictionary *AAExtras(NDCChatMessage *message);
+NSString *AAOriginalText(NDCChatMessage *message);
+NSString *AASpoilerPreview(NSString *text);
+BOOL AAHasSpoiler(NDCChatMessage *message);
